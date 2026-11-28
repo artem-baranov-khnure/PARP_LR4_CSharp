@@ -275,6 +275,150 @@ namespace PARP_LR4_CSharp
             }
 
             Console.WriteLine($"value does not change after n = {lastChange}");
+            maxPrecN = lastChange;
+        }
+
+        // Task 6
+        //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        private static int maxPrecN = 0;
+        private static int nCores = Environment.ProcessorCount;
+
+        private static double NilakanthaPart(int from, int to)
+        {
+            double s = 0;
+
+            for (int k = from; k < to; k++)
+            {
+                double d = 2.0 * k;
+                double t = 4.0 / (d * (d + 1) * (d + 2));
+
+                s += (k % 2 == 1) ? t : -t;
+            }
+
+            return s;
+        }
+
+        // https://learn.microsoft.com/en-us/dotnet/api/system.threading.thread
+        private static double CalcPiThreads(int n, int nThreads)
+        {
+            var sums = new double[nThreads];
+            var threads = new Thread[nThreads];
+            int chunk = n / nThreads;
+
+            for (int i = 0; i < nThreads; i++)
+            {
+                int id = i;
+                int from = 1 + i * chunk;
+                int to = (i == nThreads - 1) ? n + 1 : from + chunk;
+
+                threads[i] = new Thread(() => sums[id] = NilakanthaPart(from, to));
+                threads[i].Start();
+            }
+
+            double s = 0;
+            for (int i = 0; i < nThreads; i++)
+            {
+                threads[i].Join();
+                s += sums[i];
+            }
+
+            return 3 + s;
+        }
+
+        private struct Result
+        {
+            public double Pi;
+            public double Time;
+        }
+
+        private static double sink;
+
+        private static Result Measure(Func<int, double> calcPi, int n)
+        {
+            double pi = 0;
+            int repeat = n >= 10000000 ? 3 : 20;
+
+            double time = GetMinTime(() => pi = calcPi(n), repeat);
+            sink += pi;
+
+            return new Result { Pi = pi, Time = time };
+        }
+
+        private static Result RunSequential(int n)
+        {
+            return Measure(CalcPiNilakantha, n);
+        }
+
+        private static Result RunThreads(int n)
+        {
+            return Measure(m => CalcPiThreads(m, nCores), n);
+        }
+
+        private static void TestTask6()
+        {
+            Result seq = RunSequential(maxPrecN);
+            Result thr = RunThreads(maxPrecN);
+
+            Console.WriteLine($"threads = {nCores}   n = {maxPrecN}");
+            PrintPi("sequential: ", seq.Pi, seq.Time);
+            PrintPi("threads:    ", thr.Pi, thr.Time);
+        }
+
+        // Task 8
+        //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        // https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.parallel.for
+        private static double CalcPiTpl(int n, int nThreads)
+        {
+            var sums = new double[nThreads];
+            int chunk = n / nThreads;
+            var options = new ParallelOptions { MaxDegreeOfParallelism = nThreads };
+
+            Parallel.For(0, nThreads, options, i =>
+            {
+                int from = 1 + i * chunk;
+                int to = (i == nThreads - 1) ? n + 1 : from + chunk;
+                sums[i] = NilakanthaPart(from, to);
+            });
+
+            double s = 0;
+            for (int i = 0; i < nThreads; i++)
+            {
+                s += sums[i];
+            }
+
+            return 3 + s;
+        }
+
+        private static Result RunTpl(int n)
+        {
+            return Measure(m => CalcPiTpl(m, nCores), n);
+        }
+
+        private static void TestTask8()
+        {
+            Result seq = RunSequential(maxPrecN);
+            Result tpl = RunTpl(maxPrecN);
+
+            Console.WriteLine($"threads = {nCores}   n = {maxPrecN}");
+            PrintPi("sequential: ", seq.Pi, seq.Time);
+            PrintPi("tpl:        ", tpl.Pi, tpl.Time);
+        }
+
+        // Task 9
+        //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        private static void TestTask9()
+        {
+            int[] sizes = { maxPrecN, 1000000, 10000000, 100000000 };
+
+            Console.WriteLine("        n   speedup threads   speedup tpl");
+            foreach (int n in sizes)
+            {
+                double seqTime = RunSequential(n).Time;
+                double thrTime = RunThreads(n).Time;
+                double tplTime = RunTpl(n).Time;
+
+                Console.WriteLine($"{n,9}{seqTime / thrTime,18:F2}{seqTime / tplTime,14:F2}");
+            }
         }
 
         private static void Main()
@@ -294,8 +438,20 @@ namespace PARP_LR4_CSharp
             Console.WriteLine("\nTask 5 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
             TestTask5();
 
+            Console.WriteLine("\nTask 6 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
+            TestTask6();
+
+            Console.WriteLine("\nTask 8 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
+            TestTask8();
+
+            Console.WriteLine("\nTask 9 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
+            TestTask9();
+
             Console.WriteLine();
-            Console.ReadKey();
+            if (!Console.IsInputRedirected)
+            {
+                Console.ReadKey();
+            }
         }
     }
 }
